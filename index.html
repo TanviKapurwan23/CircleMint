@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Circle Crop Tool</title>
+
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: Arial, sans-serif;
+        background: #9b7ebd;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        gap: 20px;
+      }
+      .heading {
+        color: beige;
+        font-size: 30px;
+      }
+
+      .container {
+        background: #f49bab;
+        padding: 25px;
+        border-radius: 20px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+      }
+
+      .canvas-wrapper {
+        position: relative;
+        width: 350px;
+        height: 350px;
+      }
+
+      canvas {
+        width: 350px;
+        height: 350px;
+        border-radius: 50%;
+        background: #ffe1e0;
+        cursor: grab;
+      }
+
+      .controls {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+      }
+
+      input[type="range"] {
+        width: 100%;
+      }
+
+      button {
+        padding: 12px;
+        border: none;
+        border-radius: 10px;
+        background: #744577;
+        color: white;
+        font-size: 16px;
+        cursor: pointer;
+      }
+      @import url("https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&display=swap");
+
+      .title {
+        font-family: "Outfit", sans-serif;
+        font-size: 56px;
+        font-weight: 800;
+        letter-spacing: -2px;
+        color: #fff8e7;
+
+        text-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+
+        margin-bottom: 30px;
+
+        position: relative;
+      }
+
+      .title::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: -10px;
+
+        width: 200px;
+        height: 6px;
+
+        border-radius: 20px;
+
+        background: linear-gradient(90deg, #ffdde1, #ee9ca7);
+      }
+      .sub-heading {
+        color: #744577;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 class="title">CircleMint</h1>
+    <h3 class="sub-heading">
+      Drop your image below and create the perfect circular crop.
+    </h3>
+    <div class="container">
+      <input type="file" id="fileInput" accept="image/*" />
+
+      <div class="canvas-wrapper">
+        <canvas id="canvas" width="350" height="350"></canvas>
+      </div>
+
+      <div class="controls">
+        <label>Zoom</label>
+        <input type="range" id="zoom" min="1" max="5" step="0.01" value="1" />
+
+        <button id="downloadBtn">Download PNG</button>
+      </div>
+    </div>
+
+    <script>
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+
+      const fileInput = document.getElementById("fileInput");
+      const zoomSlider = document.getElementById("zoom");
+      const downloadBtn = document.getElementById("downloadBtn");
+
+      let image = null;
+
+      let scale = 1;
+      let minScale = 1;
+
+      let x = 0;
+      let y = 0;
+
+      let startX = 0;
+      let startY = 0;
+
+      let dragging = false;
+
+      const size = canvas.width;
+      const radius = size / 2;
+
+      fileInput.addEventListener("change", (e) => {
+        const file = e.target.files[0];
+
+        if (!file) return;
+
+        const reader = new FileReader();
+
+        reader.onload = function (event) {
+          image = new Image();
+
+          image.onload = function () {
+            setupImage();
+            draw();
+          };
+
+          image.src = event.target.result;
+        };
+
+        reader.readAsDataURL(file);
+      });
+
+      function setupImage() {
+        const scaleX = size / image.width;
+        const scaleY = size / image.height;
+
+        minScale = Math.max(scaleX, scaleY);
+
+        scale = minScale;
+
+        zoomSlider.value = scale;
+        zoomSlider.min = minScale;
+
+        const imgWidth = image.width * scale;
+        const imgHeight = image.height * scale;
+
+        x = (size - imgWidth) / 2;
+        y = (size - imgHeight) / 2;
+      }
+
+      zoomSlider.addEventListener("input", () => {
+        if (!image) return;
+
+        const prevScale = scale;
+
+        scale = parseFloat(zoomSlider.value);
+
+        const mouseX = size / 2;
+        const mouseY = size / 2;
+
+        x = mouseX - (mouseX - x) * (scale / prevScale);
+        y = mouseY - (mouseY - y) * (scale / prevScale);
+
+        limitPosition();
+        draw();
+      });
+
+      canvas.addEventListener("mousedown", (e) => {
+        dragging = true;
+
+        startX = e.clientX - x;
+        startY = e.clientY - y;
+
+        canvas.style.cursor = "grabbing";
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+
+        x = e.clientX - startX;
+        y = e.clientY - startY;
+
+        limitPosition();
+        draw();
+      });
+
+      window.addEventListener("mouseup", () => {
+        dragging = false;
+        canvas.style.cursor = "grab";
+      });
+
+      function limitPosition() {
+        const imgWidth = image.width * scale;
+        const imgHeight = image.height * scale;
+
+        if (imgWidth <= size) {
+          x = (size - imgWidth) / 2;
+        } else {
+          x = Math.min(0, Math.max(x, size - imgWidth));
+        }
+
+        if (imgHeight <= size) {
+          y = (size - imgHeight) / 2;
+        } else {
+          y = Math.min(0, Math.max(y, size - imgHeight));
+        }
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, size, size);
+
+        ctx.save();
+
+        ctx.beginPath();
+        ctx.arc(radius, radius, radius, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+
+        if (image) {
+          ctx.drawImage(image, x, y, image.width * scale, image.height * scale);
+        }
+
+        ctx.restore();
+      }
+
+      downloadBtn.addEventListener("click", () => {
+        const tempCanvas = document.createElement("canvas");
+        tempCanvas.width = size;
+        tempCanvas.height = size;
+
+        const tempCtx = tempCanvas.getContext("2d");
+
+        tempCtx.beginPath();
+        tempCtx.arc(radius, radius, radius, 0, Math.PI * 2);
+        tempCtx.closePath();
+        tempCtx.clip();
+
+        tempCtx.drawImage(
+          image,
+          x,
+          y,
+          image.width * scale,
+          image.height * scale,
+        );
+
+        const link = document.createElement("a");
+
+        link.download = "cropped-image.png";
+        link.href = tempCanvas.toDataURL("image/png");
+
+        link.click();
+      });
+    </script>
+  </body>
+</html>
